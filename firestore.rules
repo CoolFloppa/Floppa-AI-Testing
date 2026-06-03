@@ -1,0 +1,89 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+       return resource.data;
+    }
+    
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    
+    function isValidChat(data) {
+      return data.keys().hasAll(['userId', 'title', 'createdAt', 'updatedAt']) &&
+             data.keys().size() == 4 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() <= 200 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+    
+    function isValidMessage(data) {
+       return data.keys().hasAll(['role', 'content', 'id', 'userId', 'createdAt']) &&
+              data.keys().size() == 5 &&
+              data.role is string && (data.role == 'user' || data.role == 'floppa') &&
+              data.content is string && data.content.size() <= 60000 &&
+              data.id is string && data.id.size() <= 128 &&
+              data.userId is string && data.userId == request.auth.uid &&
+              data.createdAt is timestamp;
+    }
+
+    function isValidConnectedApp(data) {
+       return data.keys().hasAll(['userId', 'appName', 'description', 'appUrl', 'authType', 'createdAt', 'updatedAt']) &&
+              data.keys().size() == 7 &&
+              data.userId is string && data.userId == request.auth.uid &&
+              data.appName is string && data.appName.size() <= 100 &&
+              data.description is string && data.description.size() <= 1000 &&
+              data.appUrl is string && data.appUrl.size() <= 500 &&
+              data.authType is string && (data.authType == 'OAuth' || data.authType == 'No Auth' || data.authType == 'Mixed') &&
+              data.createdAt is timestamp &&
+              data.updatedAt is timestamp;
+    }
+    
+    match /apps/{appId} {
+      allow get: if isSignedIn() && isValidId(appId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(appId) && isValidConnectedApp(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(appId) && existing().userId == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['appName', 'description', 'appUrl', 'authType', 'updatedAt']) &&
+                    incoming().appName is string && incoming().appName.size() <= 100 &&
+                    incoming().description is string && incoming().description.size() <= 1000 &&
+                    incoming().appUrl is string && incoming().appUrl.size() <= 500 &&
+                    incoming().authType is string && (incoming().authType == 'OAuth' || incoming().authType == 'No Auth' || incoming().authType == 'Mixed') &&
+                    incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(appId) && existing().userId == request.auth.uid;
+    }
+
+    match /chats/{chatId} {
+      allow get: if isSignedIn() && isValidId(chatId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(chatId) && isValidChat(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(chatId) && existing().userId == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']) &&
+                    incoming().title is string && incoming().title.size() <= 200 &&
+                    incoming().updatedAt == request.time;
+      allow delete: if isSignedIn() && isValidId(chatId) && existing().userId == request.auth.uid;
+      
+      match /messages/{messageId} {
+         allow get: if isSignedIn() && existing().userId == request.auth.uid;
+         allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+         allow create: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming()) && incoming().createdAt == request.time;
+         // No updates to messages allowed
+         allow delete: if isSignedIn() && isValidId(messageId) && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}

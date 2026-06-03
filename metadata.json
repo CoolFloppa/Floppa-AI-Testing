@@ -1,0 +1,6 @@
+{
+  "name": "Floppa AI",
+  "description": "A smart chat application embodying the spirit of the Floppa caracal cat. Ask him for dumplings and wisdom.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
